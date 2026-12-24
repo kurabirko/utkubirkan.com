@@ -208,12 +208,16 @@ const pdf = '/utku-birkan-cv.pdf';
 		/* Progressive enhancement: where scroll-driven animations are supported
 		   (and motion is welcome), the hero stays in place while the content
 		   scrolls up towards it, shrinking, rising towards the top and drawing
-		   its lines together. The header keeps a fixed height and the .hero
-		   inside it is sticky, so it is released, and scrolls away with the
-		   page, when the first section reaches it at the normal section
-		   spacing. The shrink ends at that same moment, so the section arrives
-		   without any extra space. Elsewhere the static hero above is used as
-		   is. */
+		   its lines together, until the first section reaches it at the normal
+		   section spacing; from there it scrolls away with the page. The shrink
+		   ends at that same moment, so the section arrives without any extra
+		   space. Elsewhere the static hero above is used as is.
+
+		   Only transforms are animated: the lines keep their full size and
+		   gaps in the layout and are moved and scaled on screen. Browsers run
+		   scroll-driven transforms in step with the scroll itself; animating
+		   font sizes, gaps and a sticky offset instead ran on the main thread,
+		   so the hero lagged the scroll by a frame now and then and jittered. */
 		@supports (animation-timeline: scroll()) {
 			@media screen and (prefers-reduced-motion: no-preference) {
 				header {
@@ -231,9 +235,13 @@ const pdf = '/utku-birkan-cv.pdf';
 					/* The compact gaps: kicker to name, name to links. */
 					--kicker-gap-end: var(--space-s);
 					--name-gap-end: var(--space-m);
+					/* Each line's scale, compact over full size. */
+					--kicker-scale: calc(var(--kicker-compact) / var(--kicker-size));
+					--name-scale: calc(var(--name-compact) / var(--name-size));
+					--nav-scale: calc(var(--nav-compact) / var(--nav-size));
 					/* Heights of the full and compact hero: every line is trimmed to
 					   its cap height (the nav's one or two rows apart by its row
-					   gap), plus the gaps between lines. */
+					   gap, which scales with it), plus the gaps between lines. */
 					--hero-full-h: calc(
 						var(--cap) *
 							(var(--kicker-size) + var(--nav-size) * var(--nav-rows)) +
@@ -246,7 +254,17 @@ const pdf = '/utku-birkan-cv.pdf';
 							(var(--kicker-compact) + var(--nav-compact) * var(--nav-rows)) +
 							var(--cap-display) * var(--name-compact) +
 							var(--kicker-gap-end) + var(--name-gap-end) +
-							(var(--nav-rows) - 1) * var(--nav-row-gap)
+							(var(--nav-rows) - 1) * var(--nav-row-gap) * var(--nav-scale)
+					);
+					/* How far each line moves up as the lines above it shrink and
+					   the gaps close. */
+					--name-shift: calc(
+						var(--cap) * (var(--kicker-compact) - var(--kicker-size)) +
+							var(--kicker-gap-end) - var(--kicker-gap)
+					);
+					--nav-shift: calc(
+						var(--name-shift) + var(--cap-display) * (var(--name-compact) - var(--name-size)) +
+							var(--name-gap-end) - var(--name-gap)
 					);
 					/* Via a custom property so the minifier keeps animation-timeline
 					   as its own declaration instead of folding it into the
@@ -255,20 +273,21 @@ const pdf = '/utku-birkan-cv.pdf';
 					/* Shrink until the release: the scroll at which the header's
 					   bottom (main's top padding plus its height down the page)
 					   meets the compact hero's bottom. */
-					--range: 0
-						calc(var(--space-xl-2xl) + var(--hero-h) - var(--inset-end) - var(--hero-compact-h));
+					--range-end: calc(var(--space-xl-2xl) + var(--hero-h) - var(--inset-end) - var(--hero-compact-h));
 
 					display: block;
 					min-block-size: 0;
 					block-size: var(--hero-h);
 					padding-block: 0;
 				}
-				/* Pinned centred in the header, as in the static layout, then
-				   drawn up towards the top. */
+				/* Centred in the header, as in the static layout. Over the range
+				   it is moved down as fast as the page scrolls up, less the rise
+				   from its centred start (main's padding plus half the space
+				   around it) to --inset-end; it then keeps that offset and leaves
+				   with the page. */
 				.hero {
-					position: sticky;
-					inset-block-start: calc(var(--space-xl-2xl) + (var(--hero-h) - var(--hero-full-h)) / 2);
-					animation-name: hero-top;
+					padding-block-start: calc((var(--hero-h) - var(--hero-full-h)) / 2);
+					animation-name: hero-rise;
 				}
 				.hero,
 				.kicker,
@@ -278,63 +297,58 @@ const pdf = '/utku-birkan-cv.pdf';
 					animation-timing-function: linear;
 					animation-fill-mode: both;
 					animation-timeline: var(--timeline);
-					animation-range: var(--range);
+					animation-range: 0 var(--range-end);
+					transform-origin: 0 0;
+					/* Drawn once at full size and kept while they move and shrink.
+					   Otherwise browsers redraw the text at a new resolution at
+					   certain scales, and it visibly pops mid-scroll. */
+					will-change: transform;
 				}
-				/* Each gap moves from the next line's margin-block-start to this
-				   line's padding-block-end, set only by the animation (from --gap to
-				   --gap-end): Safari leaves a spacing property at its start
-				   value here when a normal rule on the element also sets it. */
-				h1,
-				nav {
-					margin-block-start: 0;
-				}
-				.kicker {
-					--gap: var(--kicker-gap);
-					--gap-end: var(--kicker-gap-end);
-				}
+				/* The name scales from its first stem, not its side bearing. The
+				   font size no longer animates, so em is safe here. */
 				h1 {
-					--gap: var(--name-gap);
-					--gap-end: var(--name-gap-end);
+					transform-origin: 0.06em 0;
 				}
 				.kicker {
 					animation-name: hero-kicker;
 				}
+				/* The weight is a separate animation: it can't run alongside the
+				   scroll like a transform, and an animation is only kept in step
+				   with the scroll when all its properties can be. */
 				h1 {
-					animation-name: hero-name;
+					animation-name: hero-name, hero-weight;
 				}
 				nav {
 					animation-name: hero-nav;
 				}
-				@keyframes hero-top {
+				@keyframes hero-rise {
 					to {
-						inset-block-start: var(--inset-end);
+						translate: 0
+							calc(var(--range-end) + var(--inset-end) - var(--space-xl-2xl) - (var(--hero-h) - var(--hero-full-h)) / 2);
 					}
 				}
 				@keyframes hero-kicker {
-					from {
-						padding-block-end: var(--gap);
-					}
 					to {
-						padding-block-end: var(--gap-end);
-						font-size: calc(var(--kicker-compact) * 1rem);
+						scale: var(--kicker-scale);
+					}
+				}
+				@keyframes hero-name {
+					to {
+						translate: 0 var(--name-shift);
+						scale: var(--name-scale);
 					}
 				}
 				/* The name also thins from Jost's 900 to 750 as it shrinks: a
-				   compact extra-bold would look heavy. Weight changes width, not the
-				   cap height, so the formulas are unaffected. */
-				@keyframes hero-name {
-					from {
-						padding-block-end: var(--gap);
-					}
+				   compact extra-bold would look heavy. */
+				@keyframes hero-weight {
 					to {
-						padding-block-end: var(--gap-end);
-						font-size: calc(var(--name-compact) * 1rem);
 						font-weight: 750;
 					}
 				}
 				@keyframes hero-nav {
 					to {
-						font-size: calc(var(--nav-compact) * 1rem);
+						translate: 0 var(--nav-shift);
+						scale: var(--nav-scale);
 					}
 				}
 				@media (max-width: 32rem) {
