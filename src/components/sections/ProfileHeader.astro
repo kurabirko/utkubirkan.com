@@ -213,14 +213,11 @@ const pdf = '/utku-birkan-cv.pdf';
 		   ends at that same moment, so the section arrives without any extra
 		   space. Elsewhere the static hero above is used as is.
 
-		   There are two versions. Most browsers get one that animates only
-		   transforms: the lines keep their full size and gaps in the layout
-		   and are moved and scaled on screen, which browsers run in step with
-		   the scroll; animating font sizes, gaps and a sticky offset ran on the
-		   main thread and jittered. Safari doesn't keep the transforms in step
-		   on fast scrolls (the hero is counter-scrolled by a translate), so
-		   WebKit, detected by its -apple-system-body font keyword, keeps the
-		   earlier sticky version, which animates the font sizes and gaps. */
+		   Only transforms are animated: the lines keep their full size and
+		   gaps in the layout and are moved and scaled on screen. Browsers run
+		   scroll-driven transforms in step with the scroll itself; animating
+		   font sizes, gaps and a sticky offset instead ran on the main thread,
+		   so the hero lagged the scroll by a frame now and then and jittered. */
 		@supports (animation-timeline: scroll()) {
 			@media screen and (prefers-reduced-motion: no-preference) {
 				header {
@@ -244,8 +241,7 @@ const pdf = '/utku-birkan-cv.pdf';
 					--nav-scale: calc(var(--nav-compact) / var(--nav-size));
 					/* Heights of the full and compact hero: every line is trimmed to
 					   its cap height (the nav's one or two rows apart by its row
-					   gap, --nav-row-gap-end in the compact hero, set by each
-					   version below), plus the gaps between lines. */
+					   gap, which scales with it), plus the gaps between lines. */
 					--hero-full-h: calc(
 						var(--cap) *
 							(var(--kicker-size) + var(--nav-size) * var(--nav-rows)) +
@@ -258,7 +254,7 @@ const pdf = '/utku-birkan-cv.pdf';
 							(var(--kicker-compact) + var(--nav-compact) * var(--nav-rows)) +
 							var(--cap-display) * var(--name-compact) +
 							var(--kicker-gap-end) + var(--name-gap-end) +
-							(var(--nav-rows) - 1) * var(--nav-row-gap-end)
+							(var(--nav-rows) - 1) * var(--nav-row-gap) * var(--nav-scale)
 					);
 					/* How far each line moves up as the lines above it shrink and
 					   the gaps close. */
@@ -284,6 +280,15 @@ const pdf = '/utku-birkan-cv.pdf';
 					block-size: var(--hero-h);
 					padding-block: 0;
 				}
+				/* Centred in the header, as in the static layout. Over the range
+				   it is moved down as fast as the page scrolls up, less the rise
+				   from its centred start (main's padding plus half the space
+				   around it) to --inset-end; it then keeps that offset and leaves
+				   with the page. */
+				.hero {
+					padding-block-start: calc((var(--hero-h) - var(--hero-full-h)) / 2);
+					animation-name: hero-rise;
+				}
 				.hero,
 				.kicker,
 				h1,
@@ -293,153 +298,62 @@ const pdf = '/utku-birkan-cv.pdf';
 					animation-fill-mode: both;
 					animation-timeline: var(--timeline);
 					animation-range: 0 var(--range-end);
+					transform-origin: 0 0;
+					/* Drawn once at full size and kept while they move and shrink.
+					   Otherwise browsers redraw the text at a new resolution at
+					   certain scales, and it visibly pops mid-scroll. */
+					will-change: transform;
+				}
+				/* The name scales from its first stem, not its side bearing. The
+				   font size no longer animates, so em is safe here. */
+				h1 {
+					transform-origin: 0.06em 0;
+				}
+				.kicker {
+					animation-name: hero-kicker;
+				}
+				/* The weight is a separate animation: it can't run alongside the
+				   scroll like a transform, and an animation is only kept in step
+				   with the scroll when all its properties can be. */
+				h1 {
+					animation-name: hero-name, hero-weight;
+				}
+				nav {
+					animation-name: hero-nav;
+				}
+				@keyframes hero-rise {
+					to {
+						translate: 0
+							calc(var(--range-end) + var(--inset-end) - var(--space-xl-2xl) - (var(--hero-h) - var(--hero-full-h)) / 2);
+					}
+				}
+				@keyframes hero-kicker {
+					to {
+						scale: var(--kicker-scale);
+					}
+				}
+				@keyframes hero-name {
+					to {
+						translate: 0 var(--name-shift);
+						scale: var(--name-scale);
+					}
+				}
+				/* The name also thins from Jost's 900 to 750 as it shrinks: a
+				   compact extra-bold would look heavy. */
+				@keyframes hero-weight {
+					to {
+						font-weight: 750;
+					}
+				}
+				@keyframes hero-nav {
+					to {
+						translate: 0 var(--nav-shift);
+						scale: var(--nav-scale);
+					}
 				}
 				@media (max-width: 32rem) {
 					header {
 						--name-compact: 2.25;
-					}
-				}
-
-				/* Transforms only. */
-				@supports not (font: -apple-system-body) {
-					/* The nav's row gap scales with the nav. */
-					header {
-						--nav-row-gap-end: calc(var(--nav-row-gap) * var(--nav-scale));
-					}
-					/* Centred in the header, as in the static layout. Over the range
-					   it is moved down as fast as the page scrolls up, less the rise
-					   from its centred start (main's padding plus half the space
-					   around it) to --inset-end; it then keeps that offset and leaves
-					   with the page. */
-					.hero {
-						padding-block-start: calc((var(--hero-h) - var(--hero-full-h)) / 2);
-						animation-name: hero-rise;
-					}
-					.hero,
-					.kicker,
-					h1,
-					nav {
-						transform-origin: 0 0;
-						/* Drawn once at full size and kept while they move and shrink.
-						   Otherwise browsers redraw the text at a new resolution at
-						   certain scales, and it visibly pops mid-scroll. */
-						will-change: transform;
-					}
-					/* The name scales from its first stem, not its side bearing. The
-					   font size doesn't animate here, so em is safe. */
-					h1 {
-						transform-origin: 0.06em 0;
-					}
-					.kicker {
-						animation-name: hero-kicker;
-					}
-					/* The weight is a separate animation: it can't run alongside the
-					   scroll like a transform, and an animation is only kept in step
-					   with the scroll when all its properties can be. */
-					h1 {
-						animation-name: hero-name, hero-weight;
-					}
-					nav {
-						animation-name: hero-nav;
-					}
-					@keyframes hero-rise {
-						to {
-							translate: 0
-								calc(var(--range-end) + var(--inset-end) - var(--space-xl-2xl) - (var(--hero-h) - var(--hero-full-h)) / 2);
-						}
-					}
-					@keyframes hero-kicker {
-						to {
-							scale: var(--kicker-scale);
-						}
-					}
-					@keyframes hero-name {
-						to {
-							translate: 0 var(--name-shift);
-							scale: var(--name-scale);
-						}
-					}
-					/* The name also thins from Jost's 900 to 750 as it shrinks: a
-					   compact extra-bold would look heavy. */
-					@keyframes hero-weight {
-						to {
-							font-weight: 750;
-						}
-					}
-					@keyframes hero-nav {
-						to {
-							translate: 0 var(--nav-shift);
-							scale: var(--nav-scale);
-						}
-					}
-				}
-
-				/* WebKit: the hero is sticky, and the font sizes and gaps
-				   animate. Don't size anything inside the animated elements in em
-				   here: Safari resolves it against the wrong font size
-				   mid-animation. */
-				@supports (font: -apple-system-body) {
-					/* The nav's row gap keeps its size as its font shrinks. */
-					header {
-						--nav-row-gap-end: var(--nav-row-gap);
-					}
-					/* Pinned centred in the header, as in the static layout, then
-					   drawn up towards the top. */
-					.hero {
-						position: sticky;
-						inset-block-start: calc(var(--space-xl-2xl) + (var(--hero-h) - var(--hero-full-h)) / 2);
-						animation-name: webkit-hero-top;
-					}
-					/* Each gap moves from the next line's margin-block-start to this
-					   line's padding-block-end, set only by the animation (from --gap
-					   to --gap-end): Safari leaves a spacing property at its start
-					   value when a normal rule on the element also sets it. */
-					h1,
-					nav {
-						margin-block-start: 0;
-					}
-					.kicker {
-						--gap: var(--kicker-gap);
-						--gap-end: var(--kicker-gap-end);
-						animation-name: webkit-hero-kicker;
-					}
-					h1 {
-						--gap: var(--name-gap);
-						--gap-end: var(--name-gap-end);
-						animation-name: webkit-hero-name;
-					}
-					nav {
-						animation-name: webkit-hero-nav;
-					}
-					@keyframes webkit-hero-top {
-						to {
-							inset-block-start: var(--inset-end);
-						}
-					}
-					@keyframes webkit-hero-kicker {
-						from {
-							padding-block-end: var(--gap);
-						}
-						to {
-							padding-block-end: var(--gap-end);
-							font-size: calc(var(--kicker-compact) * 1rem);
-						}
-					}
-					/* The name also thins from Jost's 900 to 750 as it shrinks. */
-					@keyframes webkit-hero-name {
-						from {
-							padding-block-end: var(--gap);
-						}
-						to {
-							padding-block-end: var(--gap-end);
-							font-size: calc(var(--name-compact) * 1rem);
-							font-weight: 750;
-						}
-					}
-					@keyframes webkit-hero-nav {
-						to {
-							font-size: calc(var(--nav-compact) * 1rem);
-						}
 					}
 				}
 			}
